@@ -37,6 +37,18 @@ export const sounds = {
     tone(1200, 0, 0.05, { type: 'square', vol: 0.13 });
   },
 
+  // Pre-game countdown beep (each second)
+  countdownBeep() {
+    tone(880, 0, 0.08, { type: 'sine', vol: 0.22 });
+  },
+
+  // Pre-game "GO!" sound
+  countdownGo() {
+    tone(1047, 0.00, 0.08, { vol: 0.35 });
+    tone(1319, 0.09, 0.08, { vol: 0.38 });
+    tone(1568, 0.18, 0.30, { vol: 0.42 });
+  },
+
   // Time ran out — descending tones
   timeUp() {
     tone(494, 0.00, 0.15, { vol: 0.35 }); // B4

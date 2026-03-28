@@ -77,10 +77,14 @@ export function setupGameManager(io) {
       if (game.players.size === 0) return socket.emit('error', { message: 'No players yet' });
       if (game.status !== 'lobby') return socket.emit('error', { message: 'Game already started' });
 
-      game.status = 'question';
+      game.status = 'countdown';
       game.currentQuestion = 0;
       io.to(roomCode).emit('game:started');
-      sendQuestion(io, game, roomCode);
+      io.to(roomCode).emit('game:countdown', { seconds: 5 });
+
+      game.questionTimer = setTimeout(() => {
+        sendQuestion(io, game, roomCode);
+      }, 5000);
     });
 
     // HOST: Next question
@@ -149,6 +153,7 @@ export function setupGameManager(io) {
 
       player.answered = true;
       game.answerCount++;
+      game.answerVotes[answerIndex] = (game.answerVotes[answerIndex] || 0) + 1;
 
       const question = game.quiz.questions[game.currentQuestion];
       const isCorrect = answerIndex === question.correctIndex;
@@ -222,6 +227,7 @@ function sendQuestion(io, game, roomCode) {
   const question = game.quiz.questions[game.currentQuestion];
   game.status = 'question';
   game.answerCount = 0;
+  game.answerVotes = new Array(question.options.length).fill(0);
   game.questionStartTime = Date.now();
 
   // Reset answered state for all players
@@ -241,8 +247,10 @@ function sendQuestion(io, game, roomCode) {
     totalQuestions: game.quiz.questions.length,
   });
 
-  // Players get timer info only (no text - shown on host screen)
+  // Players get question text + timer info
   io.to(`${roomCode}:players`).emit('game:question:player', {
+    question: question.question,
+    options: question.options,
     timeLimit: game.timeLimit,
     questionNumber: game.currentQuestion + 1,
     totalQuestions: game.quiz.questions.length,
@@ -267,21 +275,13 @@ function revealAnswer(io, game, roomCode, reason = 'timeout') {
     explanation: question.explanation,
     scores: sorted,
     reason,
+    answerVotes: game.answerVotes || new Array(question.options.length).fill(0),
   });
 
-  // Auto-advance after 5 seconds
+  // After 3 seconds show scoreboard — host must then manually click "Neste spørsmål"
   game.questionTimer = setTimeout(() => {
-    game.currentQuestion++;
-    if (game.currentQuestion >= game.quiz.questions.length) {
-      endGame(io, game, roomCode);
-    } else {
-      io.to(roomCode).emit('game:scoreboard', { players: sorted });
-      // Brief scoreboard then next question
-      game.questionTimer = setTimeout(() => {
-        sendQuestion(io, game, roomCode);
-      }, 3000);
-    }
-  }, 5000);
+    io.to(roomCode).emit('game:scoreboard', { players: sorted });
+  }, 3000);
 }
 
 function endGame(io, game, roomCode) {

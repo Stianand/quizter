@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { socket } from './socket';
 import { sounds, startBackgroundMusic, stopBackgroundMusic, toggleMute, isMuted, initAudio } from './soundManager';
 import QuizSetup from './components/host/QuizSetup';
@@ -40,6 +40,8 @@ export default function App() {
   });
   const [socketError, setSocketError] = useState(null);
   const [muted, setMuted] = useState(isMuted());
+  const [countdown, setCountdown] = useState(null);
+  const countdownIntervalRef = useRef(null);
 
   // Check URL params for room code (QR code scan)
   useEffect(() => {
@@ -71,6 +73,25 @@ export default function App() {
         if (v === VIEWS.PLAYER_LOBBY) return VIEWS.PLAYER_GAME;
         return v;
       });
+    });
+
+    socket.on('game:countdown', ({ seconds }) => {
+      if (countdownIntervalRef.current) clearInterval(countdownIntervalRef.current);
+      setCountdown(seconds);
+      sounds.countdownBeep();
+      let count = seconds - 1;
+      countdownIntervalRef.current = setInterval(() => {
+        if (count <= 0) {
+          clearInterval(countdownIntervalRef.current);
+          countdownIntervalRef.current = null;
+          setCountdown(null);
+          sounds.countdownGo();
+        } else {
+          sounds.countdownBeep();
+          setCountdown(count);
+          count--;
+        }
+      }, 1000);
     });
 
     socket.on('game:question', (data) => {
@@ -137,6 +158,7 @@ export default function App() {
       socket.off('game:created');
       socket.off('game:playerJoined');
       socket.off('game:started');
+      socket.off('game:countdown');
       socket.off('game:question');
       socket.off('game:question:player');
       socket.off('game:answerCount');
@@ -222,6 +244,7 @@ export default function App() {
           answerCount={gameData.answerCount}
           players={gameData.players}
           scoreboard={gameData.scoreboard}
+          countdown={countdown}
           onNext={() => socket.emit('host:next', { roomCode: gameData.roomCode })}
         />
       )}
@@ -250,6 +273,7 @@ export default function App() {
           answerReveal={gameData.answerReveal}
           answerResult={gameData.answerResult}
           playerName={gameData.playerName}
+          countdown={countdown}
         />
       )}
       {view === VIEWS.PLAYER_RESULTS && (
